@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMW M Digital Cluster</title>
+    <style>
+:root {
+    --cluster-width: clamp(380px, 28vw, 620px); /* ukuran cluster, ubah di sini */
+    --ink: #eef2f7;
+    --dim: rgba(238, 242, 247, 0.55);
+    --m-light: #81c4ff;
+    --m-dark: #0653b6;
+    --m-red: #e7222e;
+    --needle: #ff5a1f;
+    --go: #3dff7a;
+    --high: #4aa3ff;
+}
+
+* {
+    user-select: none;
+    user-drag: none;
+}
+
+body {
+    background-color: transparent !important;
+    margin: 0;
+    font-family: Bahnschrift, "DIN Alternate", "Segoe UI", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Posisi di layar: kanan bawah. Ganti right/bottom sesuka lu. */
+main.speedometer {
+    position: fixed;
+    bottom: 15px;
+    right: 15px;
+    width: var(--cluster-width);
+}
+
+main.speedometer svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
+/* ---------- Plate & dial ---------- */
+.plate {
+    opacity: 0.9;
+}
+
+.plate-edge {
+    fill: #0b0e13;
+    stroke: rgba(255, 255, 255, 0.16);
+    stroke-width: 3;
+    stroke-linejoin: miter;
+    stroke-miterlimit: 10;
+}
+
+.face {
+    stroke: rgba(255, 255, 255, 0.06);
+    stroke-width: 1;
+}
+
+.rim {
+    fill: none;
+    stroke-width: 1.6;
+}
+
+.track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.1);
+    stroke-width: 4;
+}
+
+.redzone {
+    fill: none;
+    stroke: var(--m-red);
+    stroke-width: 4;
+    opacity: 0.55;
+}
+
+.prog {
+    fill: none;
+    stroke: var(--m-light);
+    stroke-width: 4;
+    opacity: 0.9;
+    transition: stroke 0.2s;
+}
+
+.prog.redline {
+    stroke: var(--m-red);
+}
+
+.tick {
+    stroke: rgba(255, 255, 255, 0.5);
+    stroke-width: 1.2;
+}
+
+.tick.major {
+    stroke: #fff;
+    stroke-width: 2.2;
+}
+
+.tick.red {
+    stroke: var(--m-red);
+}
+
+.scale-label {
+    fill: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    text-anchor: middle;
+}
+
+.scale-label.red {
+    fill: var(--m-red);
+}
+
+/* ---------- Needles ---------- */
+.needle {
+    transform-box: view-box;
+    transform-origin: 0 0;
+    transform: rotate(-120deg);
+}
+
+.needle polygon {
+    fill: var(--needle);
+    filter: drop-shadow(0 0 3px rgba(255, 90, 31, 0.85));
+}
+
+.mini-needle {
+    transform: rotate(-50deg);
+}
+
+.mini-needle polygon {
+    fill: #fff;
+    filter: none;
+    transition: fill 0.2s;
+}
+
+.mini-needle.low polygon {
+    fill: #ff3b30;
+}
+
+.hub {
+    fill: #1b2129;
+    stroke: rgba(255, 255, 255, 0.35);
+    stroke-width: 1;
+}
+
+/* ---------- Text ---------- */
+.big-num {
+    fill: #fff;
+    font-size: 46px;
+    font-weight: 700;
+}
+
+.mid-num {
+    fill: #fff;
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.mtext {
+    fill: #fff;
+    font-size: 27px;
+    font-weight: 800;
+    font-style: italic;
+}
+
+.cap {
+    fill: var(--dim);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+}
+
+.gear {
+    fill: #fff;
+    font-size: 44px;
+    font-weight: 700;
+}
+
+.odo {
+    fill: var(--dim);
+    font-size: 12px;
+}
+
+.mini-val {
+    fill: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mini-label {
+    fill: var(--dim);
+    font-size: 12px;
+    text-anchor: middle;
+}
+
+.mini-val.low {
+    fill: #ff3b30;
+}
+
+/* ---------- Status icons ---------- */
+.panel {
+    fill: #080b10;
+    stroke: rgba(255, 255, 255, 0.10);
+    stroke-width: 1;
+}
+
+.icon {
+    color: #4d535b;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: color 0.15s;
+}
+
+.icon .solid {
+    fill: currentColor;
+    stroke: none;
+}
+
+.icon .cut {
+    stroke: #070a0e;
+    stroke-width: 2.6;
+}
+
+.icon.lit {
+    filter: drop-shadow(0 0 4px currentColor);
+}
+
+.icon.engine.lit { color: #ffa200; }
+.icon.belt.lit   { color: #ff2a2a; }
+.icon.lights.lit { color: #1fe84d; }
+.icon.lights.high { color: #4aa3ff; }
+
+.icon.lights .hi { display: none; }
+.icon.lights.high .hi { display: inline; }
+.icon.lights.high .lo { display: none; }
+
+/* Seatbelt warning: 4 kedipan per chime (2.22 detik, sinkron sama suara) */
+.icon.belt.blink {
+    animation: belt-blink 2.22s step-end infinite;
+}
+
+@keyframes belt-blink {
+    0%, 25%, 50%, 75% { color: #ff2a2a; filter: drop-shadow(0 0 4px #ff2a2a); }
+    12.5%, 37.5%, 62.5%, 87.5% { color: #4d535b; filter: none; }
+}
+
+/* ---------- Turn indicators ---------- */
+.arrow polygon {
+    fill: #0f2a18;
+    transition: fill 0.05s;
+}
+
+.arrow.lit polygon {
+    fill: var(--go);
+    filter: drop-shadow(0 0 6px rgba(61, 255, 122, 0.9));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .needle,
+    .prog {
+        transition: none;
+    }
+}
+</style>
+</head>
+<body>
+    <main class="speedometer">
+        <svg viewBox="0 0 740 270" role="img" aria-label="Vehicle instrument cluster">
+            <defs>
+                <linearGradient id="plate" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="262">
+                    <stop offset="0" stop-color="#0d1117"/>
+                    <stop offset="1" stop-color="#030405"/>
+                </linearGradient>
+                <radialGradient id="face" cx="50%" cy="45%" r="60%">
+                    <stop offset="0" stop-color="#10151c"/>
+                    <stop offset="1" stop-color="#020304"/>
+                </radialGradient>
+                <g id="silhouette">
+                    <path id="plateShape" d="M728.1 152.2 L724.5 129.9 L713.9 117.8 L703.4 108.9 L662.9 81.9 L643.8 71.5 L618.7 59.7 L581.5 45.0 L538.5 31.5 L473.3 16.3 L443.0 12.6 L441.5 14.1 L441.1 21.4 L439.8 24.6 L436.1 28.1 L432.0 28.8 L428.0 27.2 L425.1 24.2 L423.9 20.1 L423.8 11.6 L421.5 10.0 L381.0 8.1 L323.9 9.2 L315.2 10.7 L313.6 24.2 L310.9 27.1 L306.9 28.8 L302.4 28.0 L298.6 24.6 L297.3 21.4 L296.9 13.7 L294.3 12.5 L239.2 21.2 L185.8 35.6 L157.8 44.7 L115.3 62.1 L80.1 79.8 L63.5 89.7 L30.7 112.4 L21.7 120.6 L13.7 130.3 L12.7 142.1 L10.3 148.9 L10.4 204.0 L11.5 208.9 L15.2 217.0 L16.6 228.7 L27.4 240.1 L35.1 246.3 L49.7 254.6 L62.2 259.5 L72.4 260.7 L76.7 258.7 L77.9 248.2 L80.9 244.5 L110.8 230.6 L128.1 228.8 L129.1 226.3 L129.1 213.3 L130.2 207.7 L132.6 202.8 L136.8 198.3 L140.8 195.9 L146.9 194.8 L160.7 198.5 L174.0 190.1 L187.8 183.6 L312.5 183.8 L317.4 184.9 L335.6 194.6 L340.4 198.1 L344.9 194.2 L349.4 193.1 L389.9 193.3 L393.4 195.2 L401.2 204.8 L406.6 208.9 L409.3 213.9 L420.3 223.7 L428.8 229.9 L457.5 230.7 L462.8 229.1 L468.5 230.5 L491.5 229.9 L506.1 230.7 L511.0 229.1 L518.7 230.5 L545.8 230.1 L563.6 217.3 L567.1 214.0 L569.8 209.3 L575.0 206.0 L583.1 197.0 L588.3 195.3 L593.2 195.1 L600.5 197.5 L606.5 204.0 L609.2 211.7 L610.1 228.8 L627.6 230.5 L657.2 245.1 L660.6 249.0 L661.7 259.1 L663.3 260.6 L665.7 260.9 L677.4 259.0 L696.1 250.9 L709.0 241.9 L721.6 229.1 L723.2 216.2 L728.1 203.2 Z"/>
+                </g>
+                <clipPath id="plateClip"><use href="#plateShape"/></clipPath>
+            </defs>
+
+            <!-- Cluster plate (siluet di-trace dari foto referensi) -->
+            <g class="plate">
+                <use href="#silhouette" class="plate-edge"/>
+                <use href="#silhouette" fill="url(#plate)"/>
+            </g>
+
+            <!-- Warning icon panel (tab atas) -->
+            <rect class="panel" x="314" y="11" width="112" height="34" rx="6"/>
+            <g id="engine" class="icon engine" transform="translate(324 17.5) scale(0.7)">
+                <path d="M13 3 H27 M20 3 V8"/>
+                <path d="M10 10 L14 8 H28 L31 11 H35 V23 H31 L28 26 H18 L14 22 H10 Z"/>
+                <path d="M4 12 V21 M4 16.5 H10"/>
+            </g>
+            <g id="seatbelts" class="icon belt" transform="translate(356 17.5) scale(0.7)">
+                <circle class="solid" cx="20" cy="6" r="3.6"/>
+                <path class="solid" d="M13 15 Q13 10.5 20 10.5 Q27 10.5 27 15 L29 24 H26 L25 30 H22 L21 24 H19 L18 30 H15 L14 24 H11 Z"/>
+                <path class="cut" d="M27 9 L13 24"/>
+                <path d="M9 24.5 Q20 19 31 24.5"/>
+            </g>
+            <g id="headlights" class="icon lights" transform="translate(388 17.5) scale(0.7)">
+                <path d="M21 4 Q36 4 36 15 Q36 26 21 26 Z"/>
+                <g class="lo"><path d="M3 7 L16 10 M3 12.5 L16 15.5 M3 18 L16 21 M3 23.5 L16 26.5"/></g>
+                <g class="hi"><path d="M3 8 H16 M3 13 H16 M3 18 H16 M3 23 H16"/></g>
+            </g>
+
+            <g clip-path="url(#plateClip)">
+            <!-- Speedometer (kiri) -->
+            <g transform="translate(253.5 135)">
+                <circle class="face" r="108" fill="url(#face)"/>
+                <g id="speedRim"></g>
+                <path id="speedTrack" class="track"/>
+                <path id="speedProg" class="prog"/>
+                <g id="speedScale"></g>
+                <text id="speed" class="big-num" y="2" text-anchor="middle">0</text>
+                <text id="speedUnit" class="cap" y="19" text-anchor="middle">MPH</text>
+                <text id="odometer" class="odo" y="38" text-anchor="middle">0.0 Miles</text>
+                <g id="speedNeedle" class="needle"><polygon points="-3.4,-72 3.4,-72 1.2,-100 -1.2,-100"/></g>
+            </g>
+
+            <!-- Tachometer (kanan) -->
+            <g transform="translate(486.5 135)">
+                <circle class="face" r="108" fill="url(#face)"/>
+                <g id="rpmRim"></g>
+                <path id="rpmTrack" class="track"/>
+                <path id="rpmRedzone" class="redzone"/>
+                <path id="rpmProg" class="prog"/>
+                <g id="rpmScale"></g>
+                <g transform="translate(5 -42)">
+                    <g transform="skewX(-18)">
+                        <rect x="-30" y="-9" width="4.5" height="18" fill="#81c4ff"/>
+                        <rect x="-23" y="-9" width="4.5" height="18" fill="#0653b6"/>
+                        <rect x="-16" y="-9" width="4.5" height="18" fill="#e7222e"/>
+                    </g>
+                    <text class="mtext" x="8" y="9" text-anchor="middle">M</text>
+                </g>
+                <text class="cap" y="-17" text-anchor="middle">x1000</text>
+                <text id="rpm" class="mid-num" y="17" text-anchor="middle">0</text>
+                <text class="cap" y="34" text-anchor="middle">1/min</text>
+                <text id="gear" class="gear" y="88" text-anchor="middle">N</text>
+                <g id="rpmNeedle" class="needle"><polygon points="-3.4,-72 3.4,-72 1.2,-100 -1.2,-100"/></g>
+            </g>
+            </g>
+
+            <!-- Turn indicators -->
+            <g id="leftArrow" class="arrow" transform="translate(119 89)">
+                <polygon points="-24,0 -4,-17 -4,-7 22,-7 22,7 -4,7 -4,17"/>
+            </g>
+            <g id="rightArrow" class="arrow" transform="translate(621 89) scale(-1 1)">
+                <polygon points="-24,0 -4,-17 -4,-7 22,-7 22,7 -4,7 -4,17"/>
+            </g>
+
+            <!-- Fuel gauge (sayap kiri) -->
+            <g transform="translate(72 175)">
+                <g id="fuelDial"></g>
+                <g id="fuelNeedle" class="needle mini-needle"><polygon points="-2.8,-10 2.8,-10 1,-36 -1,-36"/></g>
+                <circle class="hub" r="3.5"/>
+                <text class="cap" y="26" text-anchor="middle">fuel</text>
+                <text id="fuel" class="mini-val" y="44" text-anchor="middle">100.0%</text>
+            </g>
+
+            <!-- Vehicle health gauge (sayap kanan) -->
+            <g transform="translate(668 175)">
+                <g id="healthDial"></g>
+                <g id="healthNeedle" class="needle mini-needle"><polygon points="-2.8,-10 2.8,-10 1,-36 -1,-36"/></g>
+                <circle class="hub" r="3.5"/>
+                <text class="cap" y="26" text-anchor="middle">health</text>
+                <text id="health" class="mini-val" y="44" text-anchor="middle">100.0%</text>
+            </g>
+        </svg>
+    </main>
+    <script>
+let elements = {};
+let speedMode = 1;
+let indicators = 0;
+let lastSpeed = 0;      // m/s, supaya skala bisa digambar ulang waktu ganti satuan
+let blinkPhase = true;  // dipakai bareng kiri & kanan biar kedipnya sinkron
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SWEEP_START = -120;   // 0 ada di kiri bawah (bawah dial kebuka, kaya cluster asli)
+const SWEEP = 240;          // sampai kanan bawah
+const MINI_START = -50;     // gauge kecil (fuel & health)
+const MINI_SWEEP = 100;
+const RPM_MAX = 8000;       // GTA rpm 1.0 = ujung skala (8 x1000)
+
+// Skala speedometer per satuan: 0 = KMH, 1 = MPH, 2 = Knots
+const SPEED_SCALES = {
+    0: { unit: 'KMH',   factor: 3.6,      max: 280, minor: 10, major: 20, label: 40 },
+    1: { unit: 'MPH',   factor: 2.236936, max: 160, minor: 10, major: 20, label: 20 },
+    2: { unit: 'Knots', factor: 1.943844, max: 140, minor: 5,  major: 10, label: 20 },
+};
+
+const onOrOff = state => state ? 'On' : 'Off';
+const clamp01 = v => Math.min(1, Math.max(0, Number(v) || 0));
+const isMultiple = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
+const currentSpeedScale = () => SPEED_SCALES[speedMode] || SPEED_SCALES[0];
+
+/* ------------------------------------------------------------------ */
+/* SVG helpers                                                        */
+/* ------------------------------------------------------------------ */
+
+function svg(tag, attrs, parent) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const key in attrs) el.setAttribute(key, attrs[key]);
+    if (parent) parent.appendChild(el);
+    return el;
+}
+
+/** Titik di lingkaran. 0 derajat = jam 12, searah jarum jam. */
+function polar(r, deg) {
+    const t = deg * Math.PI / 180;
+    return [r * Math.sin(t), -r * Math.cos(t)];
+}
+
+function arcPath(r, a1, a2) {
+    const [x1, y1] = polar(r, a1);
+    const [x2, y2] = polar(r, a2);
+    const large = (a2 - a1) > 180 ? 1 : 0;
+    return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+const frac2angle = frac => SWEEP_START + clamp01(frac) * SWEEP;
+const setNeedle = (el, deg) => { el.style.transform = `rotate(${deg}deg)`; };
+const setProgress = (el, frac) => el.setAttribute('stroke-dasharray', `${(clamp01(frac) * 100).toFixed(2)} 100`);
+
+function setIcon(el, cls) {
+    if (el) el.setAttribute('class', cls);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Smoothing: nilai dari game masuk per sekian ms, jarum digerakin    */
+/* tiap frame (rAF) supaya selalu mulus berapa pun interval updatenya */
+/* ------------------------------------------------------------------ */
+
+const anim = {};
+let rafId = 0;
+let lastFrame = 0;
+
+function track(key, tau, render, initial) {
+    anim[key] = { cur: initial || 0, target: initial || 0, tau, render };
+}
+
+function setTarget(key, value) {
+    const a = anim[key];
+    if (!a) return;
+    a.target = value;
+    if (!rafId) {
+        lastFrame = performance.now();
+        rafId = requestAnimationFrame(tick);
+    }
+}
+
+function refresh(key) {
+    const a = anim[key];
+    if (a) a.render(a.cur);
+}
+
+function tick(now) {
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    let active = false;
+    for (const key in anim) {
+        const a = anim[key];
+        const diff = a.target - a.cur;
+        if (Math.abs(diff) < 1e-4) {
+            a.cur = a.target;
+        } else {
+            a.cur += diff * (1 - Math.exp(-dt / a.tau));
+            active = true;
+        }
+        a.render(a.cur);
+    }
+    rafId = active ? requestAnimationFrame(tick) : 0;
+}
+
+function renderSpeed(ms) {
+    const scale = currentSpeedScale();
+    const converted = ms * scale.factor;
+    elements.speed.textContent = String(Math.round(converted));
+    elements.speedUnit.textContent = scale.unit;
+    const frac = converted / scale.max;
+    setNeedle(elements.speedNeedle, SWEEP_START + clamp01(frac) * SWEEP);
+    setProgress(elements.speedProg, frac);
+}
+
+function renderRPM(frac) {
+    elements.rpm.textContent = String(Math.round(frac * RPM_MAX));
+    setNeedle(elements.rpmNeedle, SWEEP_START + frac * SWEEP);
+    setProgress(elements.rpmProg, frac);
+    elements.rpmProg.classList.toggle('redline', frac >= 7 / 8);
+}
+
+function renderFuel(frac) {
+    elements.fuel.textContent = `${(frac * 100).toFixed(1)}%`;
+    setNeedle(elements.fuelNeedle, MINI_START + frac * MINI_SWEEP);
+    const low = frac < 0.15;
+    elements.fuelNeedle.classList.toggle('low', low);
+    elements.fuel.classList.toggle('low', low);
+}
+
+function renderHealth(frac) {
+    elements.health.textContent = `${(frac * 100).toFixed(1)}%`;
+    setNeedle(elements.healthNeedle, MINI_START + frac * MINI_SWEEP);
+    const low = frac < 0.25;
+    elements.healthNeedle.classList.toggle('low', low);
+    elements.health.classList.toggle('low', low);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dial builders                                                      */
+/* ------------------------------------------------------------------ */
+
+function buildRim(group) {
+    // Tiga garis tipis warna BMW M di pinggir dial
+    [[107, '#81c4ff'], [104.4, '#0653b6'], [101.8, '#e7222e']].forEach(([r, color]) => {
+        svg('path', { d: arcPath(r, SWEEP_START, SWEEP_START + SWEEP), class: 'rim', stroke: color }, group);
+    });
+}
+
+function buildScale(group, cfg) {
+    group.textContent = '';
+    for (let v = 0; v <= cfg.max + 1e-6; v += cfg.minor) {
+        const major = isMultiple(v, cfg.major);
+        const red = cfg.redFrom != null && v >= cfg.redFrom - 1e-6;
+        const a = SWEEP_START + (v / cfg.max) * SWEEP;
+        const [x1, y1] = polar(88, a);
+        const [x2, y2] = polar(major ? 74 : 82, a);
+        svg('line', {
+            x1: x1.toFixed(2), y1: y1.toFixed(2), x2: x2.toFixed(2), y2: y2.toFixed(2),
+            class: 'tick' + (major ? ' major' : '') + (red ? ' red' : ''),
+        }, group);
+
+        if (isMultiple(v, cfg.label)) {
+            const [lx, ly] = polar(61, a);
+            const text = svg('text', {
+                x: lx.toFixed(2), y: ly.toFixed(2), dy: '0.35em',
+                class: 'scale-label' + (red ? ' red' : ''),
+            }, group);
+            text.textContent = String(v);
+        }
+    }
+}
+
+function buildMini(group, leftLabel, rightLabel) {
+    svg('path', { d: arcPath(34, MINI_START, MINI_START + MINI_SWEEP), class: 'track', 'stroke-width': 3 }, group);
+    for (let i = 0; i <= 4; i++) {
+        const a = MINI_START + i * (MINI_SWEEP / 4);
+        const [x1, y1] = polar(38, a);
+        const [x2, y2] = polar(i % 2 === 0 ? 43 : 41, a);
+        svg('line', { x1: x1.toFixed(2), y1: y1.toFixed(2), x2: x2.toFixed(2), y2: y2.toFixed(2), class: 'tick major' }, group);
+    }
+    [[leftLabel, MINI_START], [rightLabel, MINI_START + MINI_SWEEP]].forEach(([label, a]) => {
+        const [x, y] = polar(51, a);
+        const t = svg('text', { x: x.toFixed(2), y: y.toFixed(2), dy: '0.35em', class: 'mini-label' }, group);
+        t.textContent = label;
+    });
+}
+
+function buildSpeedScale() {
+    const s = currentSpeedScale();
+    buildScale(elements.speedScale, s);
+}
+
+function initDials() {
+    buildRim(elements.speedRim);
+    buildRim(elements.rpmRim);
+
+    elements.speedTrack.setAttribute('d', arcPath(95, SWEEP_START, SWEEP_START + SWEEP));
+    elements.rpmTrack.setAttribute('d', arcPath(95, SWEEP_START, SWEEP_START + SWEEP));
+    elements.speedProg.setAttribute('d', arcPath(95, SWEEP_START, SWEEP_START + SWEEP));
+    elements.rpmProg.setAttribute('d', arcPath(95, SWEEP_START, SWEEP_START + SWEEP));
+    elements.speedProg.setAttribute('pathLength', 100);
+    elements.rpmProg.setAttribute('pathLength', 100);
+    elements.rpmRedzone.setAttribute('d', arcPath(95, frac2angle(7 / 8), frac2angle(1)));
+
+    buildSpeedScale();
+    buildScale(elements.rpmScale, { max: 8, minor: 0.5, major: 1, label: 1, redFrom: 7 });
+
+    buildMini(elements.fuelDial, 'E', 'F');
+    buildMini(elements.healthDial, '\u2212', '+');
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Seatbelt warning: ikon kedip + suara chime (WebAudio)              */
+/* Pakai WebAudio (bukan <audio src=data:>) biar aman dari CSP di     */
+/* _headers yang ngeblok data: untuk media.                           */
+/* ------------------------------------------------------------------ */
+
+const SEATBELT_VOLUME = 0.7;            // 0 sampai 1
+const SEATBELT_CYCLE_MS = 2220;         // panjang satu chime (satu putaran kedip)
+const SEATBELT_ONLY_WITH_ENGINE = true; // true = bunyi cuma kalau mesin nyala & sabuk belum dipasang
+const SEATBELT_SOUND_B64 = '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';
+
+let engineOn = false;
+let beltFastened = false;
+let beltAlertActive = false;
+let chimeTimer = 0;
+let chimeSource = null;
+let audioCtx = null;
+let audioGain = null;
+let chimeBuffer = null;
+
+function initSeatbeltAudio() {
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        audioGain = audioCtx.createGain();
+        audioGain.gain.value = SEATBELT_VOLUME;
+        audioGain.connect(audioCtx.destination);
+
+        const bin = atob(SEATBELT_SOUND_B64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        audioCtx.decodeAudioData(bytes.buffer, buffer => {
+            chimeBuffer = buffer;
+            if (beltAlertActive) playChime();
+        }, () => {});
+
+        // Browser biasa butuh interaksi dulu sebelum audio boleh jalan (FiveM/CEF biasanya nggak)
+        const unlock = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); };
+        ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, unlock, { once: true }));
+    } catch (e) {
+        audioCtx = null;
+    }
+}
+
+function restartBlink() {
+    const el = elements.seatbelts;
+    if (!el) return;
+    el.classList.remove('blink');
+    void el.getBoundingClientRect(); // paksa reflow supaya animasi mulai dari awal, barengan sama suara
+    el.classList.add('blink');
+}
+
+function playChime() {
+    restartBlink();
+    if (!audioCtx || !chimeBuffer) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (chimeSource) { try { chimeSource.stop(); } catch (e) {} }
+    const src = audioCtx.createBufferSource();
+    src.buffer = chimeBuffer;
+    src.connect(audioGain);
+    src.start();
+    chimeSource = src;
+}
+
+function renderSeatbeltIcon() {
+    if (!elements.seatbelts) return;
+    let cls = 'icon belt';
+    if (!beltFastened) cls += ' lit';
+    if (beltAlertActive) cls += ' blink';
+    elements.seatbelts.setAttribute('class', cls);
+}
+
+function updateSeatbeltAlert() {
+    const shouldWarn = !beltFastened && (!SEATBELT_ONLY_WITH_ENGINE || engineOn);
+    if (shouldWarn !== beltAlertActive) {
+        beltAlertActive = shouldWarn;
+        if (shouldWarn) {
+            playChime();
+            chimeTimer = setInterval(playChime, SEATBELT_CYCLE_MS);
+        } else {
+            clearInterval(chimeTimer);
+            chimeTimer = 0;
+            if (chimeSource) { try { chimeSource.stop(); } catch (e) {} chimeSource = null; }
+        }
+    }
+    renderSeatbeltIcon();
+}
+
+/* ------------------------------------------------------------------ */
+/* Public API (sama seperti template dari developer)                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Updates the display of the engine state.
+ *
+ * @param {boolean} state If true, the engine is on; otherwise, it is off.
+ * @description Sets the engine state display based on the provided boolean state.
+ */
+function setEngine(state) {
+    engineOn = !!state;
+    setIcon(elements.engine, engineOn ? 'icon engine lit' : 'icon engine');
+    updateSeatbeltAlert();
+}
+
+/**
+ * Updates the speed display based on the current speed mode.
+ * @param {number} speed - The speed value in meters per second (m/s).
+ * @description Converts the speed value to the current speed mode and updates the display.
+ */
+function setSpeed(speed) {
+    lastSpeed = Math.max(0, Number(speed) || 0);
+    setTarget('speed', lastSpeed);
+}
+
+/**
+ * Updates the RPM (Revolutions Per Minute) display.
+ * @param {number} rpm - The RPM value to display. (0 to 1). Nilai di atas 1 dianggap RPM mentah (mis. 2500).
+ */
+function setRPM(rpm) {
+    const value = Number(rpm) || 0;
+    setTarget('rpm', clamp01(value > 1 ? value / RPM_MAX : value));
+}
+
+/**
+ * Updates the fuel level display as a percentage.
+ * @param {number} fuel - The fuel level (0 to 1).
+ */
+function setFuel(fuel) {
+    setTarget('fuel', clamp01(fuel));
+}
+
+/**
+ * Updates the vehicle health display as a percentage.
+ * @param {number} health - The vehicle health level (0 to 1).
+ */
+function setHealth(health) {
+    setTarget('health', clamp01(health));
+}
+
+/**
+ * Updates the current gear display.
+ * @param {number|string} gear - The current gear to display. 0 represents neutral/reverse (tampil "N"; kirim 'R' kalau mau tulisan reverse).
+ */
+function setGear(gear) {
+    if (!elements.gear) return;
+    const text = (gear === 0 || gear === '0') ? 'N' : String(gear);
+    elements.gear.textContent = text;
+    elements.gear.style.fontSize = text.length > 1 ? '30px' : '';
+}
+
+/**
+ * Updates the headlights status display.
+ * @param {number} state - The headlight state (0: Off, 1: On, 2: High Beam).
+ */
+function setHeadlights(state) {
+    switch (state) {
+        case 1: setIcon(elements.headlights, 'icon lights lit'); break;
+        case 2: setIcon(elements.headlights, 'icon lights lit high'); break;
+        default: setIcon(elements.headlights, 'icon lights');
+    }
+}
+
+function updateArrows() {
+    if (!elements.leftArrow) return;
+    elements.leftArrow.classList.toggle('lit', !!(indicators & 0b01) && blinkPhase);
+    elements.rightArrow.classList.toggle('lit', !!(indicators & 0b10) && blinkPhase);
+}
+
+/**
+ * Sets the state of the left turn indicator and updates the display.
+ * @param {boolean} state - If true, turns the left indicator on; otherwise, turns it off.
+ */
+function setLeftIndicator(state) {
+    indicators = (indicators & 0b10) | (state ? 0b01 : 0b00);
+    blinkPhase = true;
+    updateArrows();
+}
+
+/**
+ * Sets the state of the right turn indicator and updates the display.
+ * @param {boolean} state - If true, turns the right indicator on; otherwise, turns it off.
+ */
+function setRightIndicator(state) {
+    indicators = (indicators & 0b01) | (state ? 0b10 : 0b00);
+    blinkPhase = true;
+    updateArrows();
+}
+
+/**
+ * Updates the seatbelt status display.
+ * @param {boolean} state - If true, indicates seatbelts are fastened; otherwise, indicates they are not.
+ */
+function setSeatbelts(state) {
+    // Sabuk belum dipasang = ikon merah kedip + chime (kalau mesin nyala), dipasang = abu-abu mati
+    beltFastened = !!state;
+    updateSeatbeltAlert();
+}
+
+/**
+ * Sets the speed display mode and updates the speed unit display.
+ * @param {number} mode - The speed mode to set (0: KMH, 1: MPH, 2: Knots).
+ */
+function setSpeedMode(mode) {
+    speedMode = mode;
+    if (!elements.speedScale) return;
+    buildSpeedScale();
+    refresh('speed');
+}
+
+/**
+ * Updates the odometer display.
+ * @param {number} distance - The distance in miles.
+ */
+function setOdometer(distance) {
+    if (!elements.odometer) return;
+    elements.odometer.textContent = (Number(distance) || 0).toFixed(1) + ' Miles';
+}
+
+// Wait for the DOM to be fully loaded
+document.addEventListener('DOMContentLoaded', () => {
+    const ids = [
+        'engine', 'speed', 'speedUnit', 'rpm', 'fuel', 'health', 'gear', 'headlights', 'seatbelts', 'odometer',
+        'leftArrow', 'rightArrow',
+        'speedRim', 'speedTrack', 'speedProg', 'speedScale', 'speedNeedle',
+        'rpmRim', 'rpmTrack', 'rpmRedzone', 'rpmProg', 'rpmScale', 'rpmNeedle',
+        'fuelDial', 'fuelNeedle', 'healthDial', 'healthNeedle',
+    ];
+    ids.forEach(id => { elements[id] = document.getElementById(id); });
+
+    initDials();
+    initSeatbeltAudio();
+
+    track('speed', 0.12, renderSpeed, 0);
+    track('rpm', 0.08, renderRPM, 0);
+    track('fuel', 0.15, renderFuel, 1);
+    track('health', 0.15, renderHealth, 1);
+
+    // State awal
+    setEngine(false);
+    ['speed', 'rpm', 'fuel', 'health'].forEach(refresh);
+    setGear(0);
+    setHeadlights(0);
+    setSeatbelts(false);
+    setOdometer(0);
+
+    // Kedip sein (kiri & kanan satu timer biar hazard sinkron)
+    setInterval(() => {
+        blinkPhase = !blinkPhase;
+        updateArrows();
+    }, 350);
+});
+</script>
+</body>
+</html>
